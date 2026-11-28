@@ -244,9 +244,19 @@ async def avto_handler(event):
         f"Интервал: {AVTO_INTERVAL} сек."
     )
 
+typer_tasks = {}  # chat_id -> task
+
+
 @bot.on(events.NewMessage(outgoing=True, pattern=r'^\.typer$'))
 async def typer_handler(event):
     if event.sender_id != OWNER_ID:
+        return
+
+    chat_id = event.chat_id
+
+    task = typer_tasks.get(chat_id)
+    if task and not task.done():
+        await event.edit("Тайпер уже запущен. Остановить: .typer stop")
         return
 
     file_path = BASE_DIR / "typer.txt"
@@ -268,19 +278,39 @@ async def typer_handler(event):
 
     await event.delete()
 
-    for word in words:
-        await bot.send_message(event.chat_id, word)
-        await asyncio.sleep(0.1)
+    async def run_typer():
+        try:
+            for word in words:
+                await bot.send_message(chat_id, word)
+                await asyncio.sleep(0.1)
+            print("[TYPER] Завершено")
 
-    print("[TYPER] Завершено")
+        except asyncio.CancelledError:
+            print("[TYPER] Остановлен")
+            raise
+
+        except Exception as error:
+            print(f"[TYPER] Ошибка: {error}")
+
+        finally:
+            if typer_tasks.get(chat_id) is asyncio.current_task():
+                typer_tasks.pop(chat_id, None)
+
+    typer_tasks[chat_id] = asyncio.create_task(run_typer())
+
 
 @bot.on(events.NewMessage(outgoing=True, pattern=r'^\.typer stop$'))
 async def typer_stop(event):
-    for task in list(typer_tasks):
-        if not task.done():
-            task.cancel()
+    if event.sender_id != OWNER_ID:
+        return
 
-    await event.edit("Тайпер остановлен")
+    task = typer_tasks.get(event.chat_id)
+
+    if task and not task.done():
+        task.cancel()
+        await event.edit("Тайпер остановлен.")
+    else:
+        await event.edit("Тайпер не запущен.")
 
 
 # ==============================
