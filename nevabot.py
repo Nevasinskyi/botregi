@@ -1736,6 +1736,128 @@ async def start_auto_message(event):
             f'Ошибка запуска Auto: {e}'
         )
 
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.broadcast\s+(.+)$'))
+async def broadcast_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    text = event.pattern_match.group(1).strip()
+
+    if text.lower() == "confirm" or text.lower().startswith("confirm "):
+        return  # обрабатывается ниже отдельным хендлером
+
+    await event.edit(
+        f"Разослать это сообщение во ВСЕ чаты?\n\n"
+        f"«{text}»\n\n"
+        f"Это может занять время и привлечь внимание Telegram к аккаунту.\n"
+        f"Чтобы подтвердить, напиши:\n"
+        f".broadcast confirm {text}"
+    )
+
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.broadcast confirm\s+(.+)$'))
+async def broadcast_confirm_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    text = event.pattern_match.group(1).strip()
+
+    await event.edit("Рассылка начата...")
+
+    sent = 0
+    skipped = 0
+
+    async for dialog in bot.iter_dialogs():
+        if dialog.is_user and not dialog.entity.bot:
+            try:
+                await safe_send(dialog.id, text)
+                sent += 1
+                await asyncio.sleep(1.5)  # пауза между чатами, снижает риск флуд-бана
+            except Exception as error:
+                print(f"[BROADCAST] Ошибка в чате {dialog.id}: {error}")
+                skipped += 1
+
+    try:
+        await bot.send_message("me", f"Рассылка завершена. Отправлено: {sent}, пропущено: {skipped}")
+    except Exception:
+        pass
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.addphoto\s+@?([A-Za-z0-9_]{3,32})$'))
+async def add_photo_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    username = event.pattern_match.group(1).strip()
+
+    if not event.is_reply:
+        await event.edit("Ответь этой командой на сообщение с фото.")
+        return
+
+    reply = await event.get_reply_message()
+
+    if not reply or not reply.photo:
+        await event.edit("В том сообщении нет фото.")
+        return
+
+    try:
+        entity = await bot.get_entity(username)
+        user_id = entity.id
+    except Exception:
+        await event.edit(f"Не удалось найти пользователя @{username}.")
+        return
+
+    PHOTOS_DIR.mkdir(exist_ok=True)
+    file_name = f"{username}_{user_id}.jpg"
+    file_path = PHOTOS_DIR / file_name
+
+    await bot.download_media(reply, file=str(file_path))
+
+    target_photos[user_id] = str(file_path)
+
+    await event.edit(f"Фото сохранено и назначено для @{username}.")
+
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.delphoto\s+@?([A-Za-z0-9_]{3,32})$'))
+async def del_photo_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    username = event.pattern_match.group(1).strip()
+
+    try:
+        entity = await bot.get_entity(username)
+        user_id = entity.id
+    except Exception:
+        await event.edit(f"Не удалось найти пользователя @{username}.")
+        return
+
+    photo_path = target_photos.pop(user_id, None)
+
+    if photo_path:
+        try:
+            os.remove(photo_path)
+        except Exception:
+            pass
+        await event.edit(f"Фото для @{username} удалено.")
+    else:
+        await event.edit(f"У @{username} не было назначенного фото.")
+
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.listphotos$'))
+async def list_photos_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    if not target_photos:
+        await event.edit("Фото никому не назначены.")
+        return
+
+    lines = ["⛧ НАЗНАЧЕННЫЕ ФОТО ⛧", ""]
+
+    for user_id, path in target_photos.items():
+        lines.append(f"† ID {user_id} — {os.path.basename(path)}")
+
+    await event.edit("\n".join(lines))
 
 # ==========================================
 # .STOPADD @USERNAME
@@ -1855,37 +1977,65 @@ async def show_menu(event):
     if event.sender_id != OWNER_ID:
         return
 
-    menu_text = """
-⛧ yocio menu ⛧
+    menu_text = (
+        "⛧ yocio menu ⛧\n\n"
 
-⛧ .startrp @user1 @user2  — добавить таргетов
-⛧ .unrp @user1 @user2 — удалить таргетов
-⛧ .list — список таргетов
-⛧ .help - показывает список команд управления
-⛧ .clearrp — удалить всех таргетов
-⛧ .photo @username photo.jpg — назначить фото
-⛧ .id — показать айди
-⛧ .restart — перезапустить юзер бота
-⛧ .backup — бэкап файлов в Избранное
-⛧ .addphrase текст — добавить фразу
-⛧ .delphrase номер — удалить фразу
-⛧ .listphrases — список фраз с номерами
-⛧ .addlist — список активных add
-⛧ .lockdown — аварийно остановить все задачи
-⛧ .del - удаляет команду и последнее сохранённое сообщение
-⛧ .sys - показывает загрузку CPU, память и время работы
-⛧ .pickmeon — включить пикми режим
-⛧ .pickmeoff — выключить пикми режим
-⛧ .avto - запустить авто режим
-⛧ .photo @username photo.jpg назначает фотографию пользователю
-⛧ .menu — меню
-⛧ .chatid - показывает айди чата
+        "— Таргеты и автоответчик —\n"
+        "⛧ .startrp @user1 @user2 — добавить таргетов\n"
+        "⛧ .unrp @user1 @user2 — удалить таргетов\n"
+        "⛧ .list — список таргетов\n"
+        "⛧ .clearrp — удалить всех таргетов\n\n"
 
-⛧ owner t.me/sertypa ⛧
-"""
-    
-    await event.respond(menu_text)
+        "— Фото для таргетов —\n"
+        "⛧ .photo @username photo.jpg — назначить фото из файла\n"
+        "⛧ .addphoto @username — назначить фото реплаем на картинку\n"
+        "⛧ .delphoto @username — удалить фото у таргета\n"
+        "⛧ .listphotos — список назначенных фото\n\n"
 
+        "— Рассылки —\n"
+        "⛧ .avto текст — автоотправка в этот чат\n"
+        "⛧ .avto текст 10 — автоотправка с лимитом сообщений\n"
+        "⛧ .avto stop — остановить автоотправку\n"
+        "⛧ .add текст @user — запустить add\n"
+        "⛧ .stopadd @user — остановить add\n"
+        "⛧ .addlist — список активных .add\n"
+        "⛧ .broadcast текст — разослать во все личные чаты\n\n"
+
+        "— Тайпер —\n"
+        "⛧ .typer — запустить тайпер из файла\n"
+        "⛧ .typer stop — остановить тайпер\n\n"
+
+        "— Фразы автоответчика —\n"
+        "⛧ .addphrase текст — добавить фразу\n"
+        "⛧ .delphrase номер — удалить фразу\n"
+        "⛧ .listphrases — список фраз с номерами\n\n"
+
+        "— Пикми режим —\n"
+        "⛧ .pickmeon — включить\n"
+        "⛧ .pickmeoff — выключить\n\n"
+
+        "— Управление сообщениями —\n"
+        "⛧ .del — удалить команду и последнее своё сообщение\n"
+        "⛧ .clear 10 — удалить последние свои сообщения\n"
+        "⛧ .setlimit 20 — изменить лимит .clear\n"
+        "⛧ .prefix ! — изменить префикс команд\n"
+        "⛧ .stopcontrol — выключить обработчик доп. команд\n"
+        "⛧ .status — текущие настройки управления\n"
+        "⛧ .help — список команд управления\n\n"
+
+        "— Система —\n"
+        "⛧ .sys — загрузка CPU, память, аптайм\n"
+        "⛧ .restart — перезапустить юзербота\n"
+        "⛧ .backup — бэкап файлов в Избранное\n"
+        "⛧ .lockdown — аварийно остановить все процессы\n"
+        "⛧ .id — показать айди пользователя\n"
+        "⛧ .chatid — показать айди чата\n"
+        "⛧ .menu — меню\n\n"
+
+        "⛧ <a href=\"https://t.me/sertypa\">owner</a> ⛧"
+    )
+
+    await event.respond(menu_text, parse_mode='html', link_preview=False)
 
 
 # ЗАПУСК
