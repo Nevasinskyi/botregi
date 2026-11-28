@@ -13,6 +13,140 @@ from telethon.sessions import StringSession
 from telethon import TelegramClient, events
 from pathlib import Path
 
+#ВСЯКАЯ ХУЙНЯ ИЗ ЗА КОТОРОЙ ВСЕ РАБОТАЕТ
+
+
+load_dotenv()  # подхватит .env локально; на Railway просто ничего не найдёт и пропустит
+
+API_ID = int(os.getenv("API_ID"))
+API_HASH = os.getenv("API_HASH")
+OWNER_ID = int(os.getenv("OWNER_ID"))
+
+if not all([API_ID, API_HASH, OWNER_ID]):
+    raise RuntimeError(
+        "Не заданы API_ID, API_HASH или OWNER_ID в переменных Railway."
+    )
+
+
+BASE_DIR = Path(__file__).resolve().parent
+PHRASES_FILE = BASE_DIR / "phrases.txt"
+PHOTOS_DIR = BASE_DIR / "photos"
+BASE_DIR = Path(__file__).resolve().parent
+
+
+selected_template = {}
+
+пикми_enabled = True
+пикми_enabled = False
+
+
+#ЕБУЧИЙ ВХОД ПО СЕССИИ
+
+session_string = os.getenv("TELEGRAM_SESSION")
+
+if not session_string:
+    raise RuntimeError(
+        "TELEGRAM_SESSION не найдена в переменных Railway"
+    )
+
+bot = TelegramClient(
+    StringSession(session_string),
+    API_ID,
+    API_HASH
+)
+
+
+#ЕБАННЫЕ ПЕРЕМЕННЫЕ
+
+
+# targets:
+# {
+#     chat_id: {
+#         user_id: {
+#             'username': 'username'
+#         }
+#     }
+# }
+
+targets = {}
+
+# Фото:
+# {
+#     user_id: 'путь к фото'
+# }
+
+target_photos = {}
+
+processing = set()
+
+
+# tag_tasks:
+# {
+#     chat_id: asyncio.Task
+# }
+
+tag_tasks = {}
+
+# auto_tasks:
+# {
+#     (chat_id, username): asyncio.Task
+# }
+
+auto_tasks = {}
+
+# Автоответчики: (chat_id, user_id) -> текст шаблона
+add_templates = {}
+
+ 
+# ==============================
+# СОСТОЯНИЕ ПРОЦЕССА БОТА
+# ==============================
+
+BOT_START_TIME = time.monotonic()
+
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.sys$'))
+async def system_status_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    try:
+        process = psutil.Process(os.getpid())
+        cpu = await asyncio.to_thread(process.cpu_percent, interval=0.5)
+        memory_mb = process.memory_info().rss / (1024 * 1024)
+
+        uptime = int(time.monotonic() - BOT_START_TIME)
+        days = uptime // 86400
+        hours = (uptime % 86400) // 3600
+        minutes = (uptime % 3600) // 60
+
+        text = (
+            "**⛧ Состояние системы ⛧**\n\n"
+            f"⛧ ЦП бота: `{cpu:.1f}%`\n"
+            f"⛧ ПАМЯТЬ бота: `{memory_mb:.1f} МБ`\n"
+            f"⛧ система запущена: `{days}` дней "
+            f"`{hours}` часов `{minutes}` минут"
+        )
+
+        await event.edit(text, parse_mode="md")
+
+    except Exception as error:
+        print(f"[SYS] Ошибка: {error}")
+        await event.edit("Не удалось получить состояние бота.")
+
+
+def load_templates():
+    if not TEMPLATES_FILE.exists():
+        return []
+
+    return [
+        line.strip()
+        for line in TEMPLATES_FILE.read_text(
+            encoding="utf-8"
+        ).splitlines()
+        if line.strip()
+    ]
+
 @bot.on(events.NewMessage(outgoing=True, pattern=r'^\.restart$'))
 async def restart_handler(event):
     if event.sender_id != OWNER_ID:
@@ -149,133 +283,6 @@ async def lockdown_handler(event):
     typer_tasks.clear()
 
     await event.edit(f"Lockdown: остановлено задач — {stopped}")
-
-
-#ВСЯКАЯ ХУЙНЯ ИЗ ЗА КОТОРОЙ ВСЕ РАБОТАЕТ
-
-
-API_ID = 37071915
-API_HASH = '813aa290bbc1be070ff00f6ca8eb8a19'
-OWNER_ID = 940460718
-BASE_DIR = Path(__file__).resolve().parent
-PHRASES_FILE = BASE_DIR / "phrases.txt"
-PHOTOS_DIR = BASE_DIR / "photos"
-BASE_DIR = Path(__file__).resolve().parent
-
-
-selected_template = {}
-
-пикми_enabled = True
-пикми_enabled = False
-
-
-#ЕБУЧИЙ ВХОД ПО СЕССИИ
-
-session_string = os.getenv("TELEGRAM_SESSION")
-
-if not session_string:
-    raise RuntimeError(
-        "TELEGRAM_SESSION не найдена в переменных Railway"
-    )
-
-bot = TelegramClient(
-    StringSession(session_string),
-    API_ID,
-    API_HASH
-)
-
-
-#ЕБАННЫЕ ПЕРЕМЕННЫЕ
-
-
-# targets:
-# {
-#     chat_id: {
-#         user_id: {
-#             'username': 'username'
-#         }
-#     }
-# }
-
-targets = {}
-
-# Фото:
-# {
-#     user_id: 'путь к фото'
-# }
-
-target_photos = {}
-
-processing = set()
-
-
-# tag_tasks:
-# {
-#     chat_id: asyncio.Task
-# }
-
-tag_tasks = {}
-
-# auto_tasks:
-# {
-#     (chat_id, username): asyncio.Task
-# }
-
-auto_tasks = {}
-
-# Автоответчики: (chat_id, user_id) -> текст шаблона
-add_templates = {}
-
- 
-# ==============================
-# СОСТОЯНИЕ ПРОЦЕССА БОТА
-# ==============================
-
-BOT_START_TIME = time.monotonic()
-
-
-@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.sys$'))
-async def system_status_handler(event):
-    if event.sender_id != OWNER_ID:
-        return
-
-    try:
-        process = psutil.Process(os.getpid())
-        cpu = await asyncio.to_thread(process.cpu_percent, interval=0.5)
-        memory_mb = process.memory_info().rss / (1024 * 1024)
-
-        uptime = int(time.monotonic() - BOT_START_TIME)
-        days = uptime // 86400
-        hours = (uptime % 86400) // 3600
-        minutes = (uptime % 3600) // 60
-
-        text = (
-            "**⛧ Состояние системы ⛧**\n\n"
-            f"⛧ ЦП бота: `{cpu:.1f}%`\n"
-            f"⛧ ПАМЯТЬ бота: `{memory_mb:.1f} МБ`\n"
-            f"⛧ система запущена: `{days}` дней "
-            f"`{hours}` часов `{minutes}` минут"
-        )
-
-        await event.edit(text, parse_mode="md")
-
-    except Exception as error:
-        print(f"[SYS] Ошибка: {error}")
-        await event.edit("Не удалось получить состояние бота.")
-
-
-def load_templates():
-    if not TEMPLATES_FILE.exists():
-        return []
-
-    return [
-        line.strip()
-        for line in TEMPLATES_FILE.read_text(
-            encoding="utf-8"
-        ).splitlines()
-        if line.strip()
-    ]
-
 
 
 # ==============================
