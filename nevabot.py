@@ -13,6 +13,143 @@ from telethon.sessions import StringSession
 from telethon import TelegramClient, events
 from pathlib import Path
 
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.restart$'))
+async def restart_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    await event.edit("Перезапуск...")
+    await bot.disconnect()
+    os.execv(sys.executable, [sys.executable] + sys.argv)
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.backup$'))
+async def backup_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    await event.edit("Собираю бэкап...")
+
+    files_sent = 0
+
+    if PHRASES_FILE.exists():
+        await bot.send_file("me", str(PHRASES_FILE), caption="phrases.txt")
+        files_sent += 1
+
+    if PHOTOS_DIR.exists():
+        for photo in PHOTOS_DIR.iterdir():
+            if photo.is_file():
+                await bot.send_file("me", str(photo), caption=photo.name)
+                files_sent += 1
+
+    try:
+        await event.edit(f"Бэкап отправлен в Избранное. Файлов: {files_sent}")
+    except Exception:
+        pass
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.addphrase\s+(.+)$'))
+async def add_phrase_handler(event):
+    global REPLY_WORDS
+
+    if event.sender_id != OWNER_ID:
+        return
+
+    phrase = event.pattern_match.group(1).strip()
+
+    if not phrase:
+        await event.edit("Укажи текст фразы.")
+        return
+
+    with open(PHRASES_FILE, 'a', encoding='utf-8') as f:
+        f.write(phrase + '\n')
+
+    REPLY_WORDS = load_phrases()
+
+    await event.edit(f"Фраза добавлена. Всего фраз: {len(REPLY_WORDS)}")
+
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.delphrase\s+(\d+)$'))
+async def del_phrase_handler(event):
+    global REPLY_WORDS
+
+    if event.sender_id != OWNER_ID:
+        return
+
+    index = int(event.pattern_match.group(1)) - 1
+
+    if index < 0 or index >= len(REPLY_WORDS):
+        await event.edit(f"Нет фразы с номером {index + 1}. Всего: {len(REPLY_WORDS)}")
+        return
+
+    removed = REPLY_WORDS[index]
+
+    # переписываем файл без удалённой строки
+    remaining = REPLY_WORDS[:index] + REPLY_WORDS[index + 1:]
+    with open(PHRASES_FILE, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(remaining) + ('\n' if remaining else ''))
+
+    REPLY_WORDS = load_phrases()
+
+    await event.edit(f"Удалена: {removed}\nОсталось фраз: {len(REPLY_WORDS)}")
+
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.listphrases$'))
+async def list_phrases_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    if not REPLY_WORDS:
+        await event.edit("Фраз нет.")
+        return
+
+    lines = [f"{i+1}. {p}" for i, p in enumerate(REPLY_WORDS)]
+    text = "СПИСОК ФРАЗ\n\n" + "\n".join(lines)
+
+    if len(text) > 4000:
+        text = text[:4000] + "\n... (обрезано)"
+
+    await event.edit(text)
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.addlist$'))
+async def addlist_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    if not auto_tasks:
+        await event.edit("Активных Auto-рассылок нет.")
+        return
+
+    lines = ["⛧ АКТИВНЫЕ AUTO ⛧", ""]
+
+    for (chat_id, username), task in auto_tasks.items():
+        status = "работает" if not task.done() else "завершена"
+        lines.append(f"† @{username} — чат {chat_id} ({status})")
+
+    await event.edit("\n".join(lines))
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.lockdown$'))
+async def lockdown_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    stopped = 0
+
+    for task in list(avto_tasks.values()):
+        task.cancel()
+        stopped += 1
+    avto_tasks.clear()
+
+    for task in list(auto_tasks.values()):
+        task.cancel()
+        stopped += 1
+    auto_tasks.clear()
+
+    for task in list(typer_tasks.values()):
+        task.cancel()
+        stopped += 1
+    typer_tasks.clear()
+
+    await event.edit(f"Lockdown: остановлено задач — {stopped}")
+
 
 #ВСЯКАЯ ХУЙНЯ ИЗ ЗА КОТОРОЙ ВСЕ РАБОТАЕТ
 
@@ -1721,6 +1858,13 @@ async def show_menu(event):
 ⛧ .clearrp — удалить всех таргетов
 ⛧ .photo @username photo.jpg — назначить фото
 ⛧ .id — показать айди
+⛧ .restart — перезапустить юзер бота
+⛧ .backup — бэкап файлов в Избранное
+⛧ .addphrase текст — добавить фразу
+⛧ .delphrase номер — удалить фразу
+⛧ .listphrases — список фраз с номерами
+⛧ .addlist — список активных add
+⛧ .lockdown — аварийно остановить все задачи
 ⛧ .del - удаляет команду и последнее сохранённое сообщение
 ⛧ .sys - показывает загрузку CPU, память и время работы
 ⛧ .pickmeon — включить пикми режим
