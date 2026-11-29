@@ -2006,6 +2006,14 @@ async def stop_auto_message(event):
             f'в чате {chat_id}'
         )
  
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.prints$'))
+async def typing_handler(event):
+    ...
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.prints stop$'))
+async def typing_stop_handler(event):
+    ...
+
 # ==========================================
 # АВТОСООБЩЕНИЕ
 # ==========================================
@@ -2123,12 +2131,14 @@ async def show_menu(event):
         "⛧ .chatid — показать айди чата\n"
         "⛧ .menu — меню\n\n"
 
-               "— Дополнительное —\n"
-        "⛧ .info — данные о пользователе (реплаем на сообщение)\n\n"
+        "— Дополнительное —\n"
+        "⛧ .info — данные о пользователе (реплаем на сообщение)\n"
+        "⛧ .prints — вечный статус \"печатает\" в чате\n"
+        "⛧ .prints stop — остановить\n\n"
 
         "⛧ <a href=\"https://t.me/sertypa\">owner</a> ⛧"
     )
-    
+
     await event.respond(menu_text, parse_mode='html', link_preview=False)
 
 
