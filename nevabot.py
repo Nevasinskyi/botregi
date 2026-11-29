@@ -4,6 +4,7 @@ import random
 import os
 import asyncio
 from telethon import events
+from telethon.errors import FloodWaitError
 import time
 import re
 import psutil
@@ -11,6 +12,7 @@ from config import API_ID, API_HASH, COMMAND_PATTERNS
 from dotenv import load_dotenv
 from telethon.sessions import StringSession
 from telethon.tl.functions.users import GetFullUserRequest
+import sys
 from telethon import TelegramClient, events
 from pathlib import Path
 
@@ -98,6 +100,13 @@ auto_tasks = {}
 # Автоответчики: (chat_id, user_id) -> текст шаблона
 add_templates = {}
 
+async def safe_send(chat_id, text, **kwargs):
+    while True:
+        try:
+            return await bot.send_message(chat_id, text, **kwargs)
+        except FloodWaitError as e:
+            print(f"[FLOOD] Ждём {e.seconds} сек.")
+            await asyncio.sleep(e.seconds + 1)
  
 # ==============================
 # СОСТОЯНИЕ ПРОЦЕССА БОТА
@@ -376,13 +385,8 @@ async def lockdown_handler(event):
     await event.edit(f"Lockdown: остановлено задач — {stopped}")
 
 
-# ==============================
-# АВТООТПРАВКА .AVTO
-# ==============================
 
 avto_tasks = {}
-
-AVTO_INTERVAL = 1
 AVTO_MAX_MESSAGES = 20000000000000
 
 
@@ -391,6 +395,7 @@ AVTO_MAX_MESSAGES = 20000000000000
     pattern=r'^\.avto(?:\s+(.+))?$'
 ))
 async def avto_handler(event):
+    ...
     if event.sender_id != OWNER_ID:
         return
 
@@ -457,9 +462,6 @@ async def avto_handler(event):
                     message
                 )
 
-                if index < count - 1:
-                    await asyncio.sleep(AVTO_INTERVAL)
-
         except asyncio.CancelledError:
             raise
 
@@ -476,8 +478,9 @@ async def avto_handler(event):
     await event.edit(
         f"Автоотправка запущена.\n"
         f"Количество: {count}\n"
-        f"Интервал: {AVTO_INTERVAL} сек."
+        f"Без задержки."
     )
+
 
 typer_tasks = {}  # chat_id -> task
 
