@@ -2059,7 +2059,9 @@ async def typing_stop_handler(event):
             pass
     else:
         try:
-            await
+            await event.edit("Не было запущено.")
+        except Exception:
+            pass
 
 # ==========================================
 # АВТОСООБЩЕНИЕ
