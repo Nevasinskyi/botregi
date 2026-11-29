@@ -492,15 +492,15 @@ async def typer_handler(event):
 
     chat_id = event.chat_id
 
-    task = typer_tasks.get(chat_id)
+        task = typer_tasks.get(chat_id)
     if task and not task.done():
-        await event.edit("Тайпер уже запущен. Остановить: .typer stop")
+        await event.delete()
         return
 
     file_path = BASE_DIR / "typer.txt"
 
     if not file_path.exists():
-        await event.edit("Файл typer.txt не найден!")
+        await event.edit("Файл typer.txt не найден")
         return
 
     try:
@@ -546,9 +546,9 @@ async def typer_stop(event):
 
     if task and not task.done():
         task.cancel()
-        await event.edit("Тайпер остановлен.")
+        await event.delete()
     else:
-        await event.edit("Тайпер не запущен.")
+        await event.delete()
 
 
 # ==============================
