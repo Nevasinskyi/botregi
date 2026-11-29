@@ -10,6 +10,7 @@ import psutil
 from config import API_ID, API_HASH, COMMAND_PATTERNS
 from dotenv import load_dotenv
 from telethon.sessions import StringSession
+from telethon.tl.functions.users import GetFullUserRequest
 from telethon import TelegramClient, events
 from pathlib import Path
 
@@ -179,6 +180,96 @@ async def backup_handler(event):
         await event.edit(f"Бэкап отправлен в Избранное. Файлов: {files_sent}")
     except Exception:
         pass
+
+# Таблица для примерной оценки даты регистрации по ID
+# (чем больше ID, тем позже зарегистрирован аккаунт)
+_ID_DATE_TABLE = [
+    (1000000, "2013-08-01"),
+    (10000000, "2014-01-01"),
+    (50000000, "2014-12-01"),
+    (100000000, "2015-08-01"),
+    (200000000, "2016-07-01"),
+    (300000000, "2017-04-01"),
+    (400000000, "2017-12-01"),
+    (500000000, "2018-07-01"),
+    (600000000, "2018-12-01"),
+    (700000000, "2019-05-01"),
+    (800000000, "2019-10-01"),
+    (900000000, "2020-02-01"),
+    (1000000000, "2020-08-01"),
+    (1100000000, "2020-12-01"),
+    (1200000000, "2021-03-01"),
+    (1300000000, "2021-06-01"),
+    (1400000000, "2021-09-01"),
+    (1500000000, "2021-12-01"),
+    (1600000000, "2022-03-01"),
+    (1700000000, "2022-07-01"),
+    (1800000000, "2022-11-01"),
+    (1900000000, "2023-03-01"),
+    (2000000000, "2023-07-01"),
+    (2100000000, "2023-11-01"),
+    (2200000000, "2024-03-01"),
+    (2300000000, "2024-07-01"),
+    (2400000000, "2024-11-01"),
+    (2500000000, "2025-03-01"),
+    (2600000000, "2025-07-01"),
+    (2700000000, "2025-11-01"),
+    (2800000000, "2026-03-01"),
+]
+
+
+def estimate_registration_date(user_id: int) -> str:
+    for threshold, date_str in _ID_DATE_TABLE:
+        if user_id <= threshold:
+            return date_str
+    return "после " + _ID_DATE_TABLE[-1][1]
+
+
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.info$'))
+async def info_handler(event):
+    if event.sender_id != OWNER_ID:
+        return
+
+    if not event.is_reply:
+        await event.edit("Ответь этой командой на сообщение пользователя.")
+        return
+
+    reply = await event.get_reply_message()
+
+    if not reply:
+        await event.edit("Не удалось получить сообщение.")
+        return
+
+    user_id = reply.sender_id
+
+    try:
+        full = await bot(GetFullUserRequest(user_id))
+        user = full.users[0]
+        about = full.full_user.about or "—"
+    except Exception as error:
+        await event.edit(f"Не удалось получить данные: {error}")
+        return
+
+    username = f"@{user.username}" if user.username else "—"
+    name = " ".join(filter(None, [user.first_name, user.last_name])) or "—"
+    premium = "Да ✅" if getattr(user, "premium", False) else "Нет"
+    verified = "Да" if getattr(user, "verified", False) else "Нет"
+    is_bot = "Да" if getattr(user, "bot", False) else "Нет"
+    reg_date = estimate_registration_date(user_id)
+
+    text = (
+        "⛧ ИНФОРМАЦИЯ О ПОЛЬЗОВАТЕЛЕ ⛧\n\n"
+        f"Имя: {name}\n"
+        f"Юзернейм: {username}\n"
+        f"ID: {user_id}\n"
+        f"Описание: {about}\n"
+        f"Telegram Premium: {premium}\n"
+        f"Верифицирован: {verified}\n"
+        f"Бот: {is_bot}\n"
+        f"Примерная регистрация: {reg_date}"
+    )
+
+    await event.edit(text)
 
 @bot.on(events.NewMessage(outgoing=True, pattern=r'^\.addphrase\s+(.+)$'))
 async def add_phrase_handler(event):
@@ -2032,9 +2123,12 @@ async def show_menu(event):
         "⛧ .chatid — показать айди чата\n"
         "⛧ .menu — меню\n\n"
 
+               "— Дополнительное —\n"
+        "⛧ .info — данные о пользователе (реплаем на сообщение)\n\n"
+
         "⛧ <a href=\"https://t.me/sertypa\">owner</a> ⛧"
     )
-
+    
     await event.respond(menu_text, parse_mode='html', link_preview=False)
 
 
