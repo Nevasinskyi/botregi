@@ -492,7 +492,7 @@ async def typer_handler(event):
 
     chat_id = event.chat_id
 
-        task = typer_tasks.get(chat_id)
+    task = typer_tasks.get(chat_id)
     if task and not task.done():
         await event.delete()
         return
