@@ -2006,13 +2006,60 @@ async def stop_auto_message(event):
             f'в чате {chat_id}'
         )
  
+# ==============================
+# ВЕЧНЫЙ "ПЕЧАТАЕТ..." В ЧАТЕ
+# ==============================
+
+typing_tasks = {}  # chat_id -> task
+
+
 @bot.on(events.NewMessage(outgoing=True, pattern=r'^\.prints$'))
 async def typing_handler(event):
-    ...
+    if event.sender_id != OWNER_ID:
+        return
+
+    chat_id = event.chat_id
+
+    task = typing_tasks.get(chat_id)
+    if task and not task.done():
+        await event.edit("Уже включено в этом чате. Остановить: .prints stop")
+        return
+
+    await event.delete()
+
+    async def keep_typing():
+        try:
+            while True:
+                async with bot.action(chat_id, 'typing'):
+                    await asyncio.sleep(4)
+        except asyncio.CancelledError:
+            print(f"[TYPING] Остановлен в чате {chat_id}")
+            raise
+        except Exception as error:
+            print(f"[TYPING] Ошибка: {error}")
+        finally:
+            if typing_tasks.get(chat_id) is asyncio.current_task():
+                typing_tasks.pop(chat_id, None)
+
+    typing_tasks[chat_id] = asyncio.create_task(keep_typing())
+
 
 @bot.on(events.NewMessage(outgoing=True, pattern=r'^\.prints stop$'))
 async def typing_stop_handler(event):
-    ...
+    if event.sender_id != OWNER_ID:
+        return
+
+    task = typing_tasks.get(event.chat_id)
+
+    if task and not task.done():
+        task.cancel()
+        try:
+            await event.edit("Статус «печатает» остановлен.")
+        except Exception:
+            pass
+    else:
+        try:
+            await
 
 # ==========================================
 # АВТОСООБЩЕНИЕ
