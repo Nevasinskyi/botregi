@@ -550,6 +550,20 @@ async def typer_stop(event):
     else:
         await event.delete()
 
+async def keep_online():
+    while True:
+        try:
+            await client(
+                functions.account.UpdateStatusRequest(
+                    offline=False
+                )
+            )
+            print("[YOCIO] Статус онлайн обновлён")
+        except Exception as e:
+            print(f"[YOCIO] Ошибка: {e}")
+
+        await asyncio.sleep(1)
+
 
 # ==============================
 # ДОПОЛНИТЕЛЬНЫЕ КОМАНДЫ УПРАВЛЕНИЯ
@@ -2198,7 +2212,6 @@ async def show_menu(event):
 
 # ЗАПУСК
 
-
 async def main():
     print("Запускается...")
 
@@ -2211,22 +2224,21 @@ async def main():
         )
 
     print("Успешный запуск")
+
+    # Запуск фоновой задачи
+    asyncio.create_task(keep_online())
+
     await bot.run_until_disconnected()
 
 
 # START
 
-
 if __name__ == '__main__':
 
     try:
-
         asyncio.run(
             main()
         )
 
     except KeyboardInterrupt:
-
-        print(
-            '\nUserbot stopped'
-        )
+        print('\nUserbot stopped')
