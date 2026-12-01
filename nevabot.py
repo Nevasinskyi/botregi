@@ -2129,10 +2129,9 @@ async def show_menu(event):
         return
 
     menu_text = (
-        "▬▬▬▬▬▬▬▬▬▬▬▬▬
-         ⛧ yocio menu ⛧
-         ▬▬▬▬▬▬▬▬▬▬▬▬▬\n\n"
-
+    "▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+    "⛧ yocio menu ⛧\n"
+    "▬▬▬▬▬▬▬▬▬▬▬▬▬\n\n"
         "Таргеты и автоответчик\n"
         "⛧ .startrp @user1 @user2 — добавить таргетов\n"
         "⛧ .unrp @user1 @user2 — удалить таргетов\n"
@@ -2188,7 +2187,8 @@ async def show_menu(event):
         "Дополнительное\n"
         "⛧ .info — данные о пользователе (реплаем на сообщение)\n"
         "⛧ .prints — вечный статус \"печатает\" в чате\n"
-        "⛧ .prints stop — остановить\n\n"
+        "⛧ .prints stop — остановить\n"
+        "⛧             КРЕЙЗИ БОХ     ⛧\n\n"
 
         "⛧ <a href=\"https://t.me/sertypa\">owner</a> ⛧"
     )
