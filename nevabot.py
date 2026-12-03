@@ -190,43 +190,6 @@ async def backup_handler(event):
     except Exception:
         pass
 
-# Таблица для примерной оценки даты регистрации по ID
-# (чем больше ID, тем позже зарегистрирован аккаунт)
-_ID_DATE_TABLE = [
-    (1000000, "2013-08-01"),
-    (10000000, "2014-01-01"),
-    (50000000, "2014-12-01"),
-    (100000000, "2015-08-01"),
-    (200000000, "2016-07-01"),
-    (300000000, "2017-04-01"),
-    (400000000, "2017-12-01"),
-    (500000000, "2018-07-01"),
-    (600000000, "2018-12-01"),
-    (700000000, "2019-05-01"),
-    (800000000, "2019-10-01"),
-    (900000000, "2020-02-01"),
-    (1000000000, "2020-08-01"),
-    (1100000000, "2020-12-01"),
-    (1200000000, "2021-03-01"),
-    (1300000000, "2021-06-01"),
-    (1400000000, "2021-09-01"),
-    (1500000000, "2021-12-01"),
-    (1600000000, "2022-03-01"),
-    (1700000000, "2022-07-01"),
-    (1800000000, "2022-11-01"),
-    (1900000000, "2023-03-01"),
-    (2000000000, "2023-07-01"),
-    (2100000000, "2023-11-01"),
-    (2200000000, "2024-03-01"),
-    (2300000000, "2024-07-01"),
-    (2400000000, "2024-11-01"),
-    (2500000000, "2025-03-01"),
-    (2600000000, "2025-07-01"),
-    (2700000000, "2025-11-01"),
-    (2800000000, "2026-03-01"),
-]
-
-
 def estimate_registration_date(user_id: int) -> str:
     for threshold, date_str in _ID_DATE_TABLE:
         if user_id <= threshold:
@@ -261,10 +224,9 @@ async def info_handler(event):
 
     username = f"@{user.username}" if user.username else "—"
     name = " ".join(filter(None, [user.first_name, user.last_name])) or "—"
-    premium = "Да ✅" if getattr(user, "premium", False) else "Нет"
-    verified = "Да" if getattr(user, "verified", False) else "Нет"
-    is_bot = "Да" if getattr(user, "bot", False) else "Нет"
-    reg_date = estimate_registration_date(user_id)
+    premium = "есть" if getattr(user, "premium", False) else "Нет"
+    verified = "есть" if getattr(user, "verified", False) else "Нет"
+    is_bot = "есть" if getattr(user, "bot", False) else "Нет"
 
     text = (
         "⛧ ИНФОРМАЦИЯ О ПОЛЬЗОВАТЕЛЕ ⛧\n\n"
@@ -275,7 +237,6 @@ async def info_handler(event):
         f"Telegram Premium: {premium}\n"
         f"Верифицирован: {verified}\n"
         f"Бот: {is_bot}\n"
-        f"Примерная регистрация: {reg_date}"
     )
 
     await event.edit(text)
