@@ -52,7 +52,7 @@ if not session_string:
         "TELEGRAM_SESSION не найдена в переменных Railway"
     )
 
-bot = TelegramClient(
+client = TelegramClient(
     StringSession(session_string),
     API_ID,
     API_HASH
