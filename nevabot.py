@@ -478,11 +478,11 @@ async def typer_handler(event):
     await event.delete()
 
     async def run_typer():
-        try:
-            for word in words:
-                await bot.send_message(chat_id, word)
-                await asyncio.sleep(0.1)
-            print("[TYPER] Завершено")
+    try:
+        for word in words:
+            await bot.send_message(chat_id, word)
+            await asyncio.sleep(0.05)  # ~1200 слов в минуту — очень быстро
+        print("[TYPER] Завершено")
 
         except asyncio.CancelledError:
             print("[TYPER] Остановлен")
@@ -1851,54 +1851,61 @@ async def broadcast_confirm_handler(event):
     except Exception:
         pass
 
-@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.addphoto\s+@?([A-Za-z0-9_]{3,32})$'))
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.addphoto\s+(\S+)$'))
 async def add_photo_handler(event):
     if event.sender_id != OWNER_ID:
         return
 
-    username = event.pattern_match.group(1).strip()
+    target = event.pattern_match.group(1).strip().lstrip('@')
 
     if not event.is_reply:
-        await event.edit("Ответь этой командой на сообщение с фото.")
+        await event.edit("ответь этой командой на сообщение с фото")
         return
 
     reply = await event.get_reply_message()
 
     if not reply or not reply.photo:
-        await event.edit("В том сообщении нет фото.")
+        await event.edit("фото не обнаружено")
         return
 
-    try:
-        entity = await bot.get_entity(username)
-        user_id = entity.id
-    except Exception:
-        await event.edit(f"Не удалось найти пользователя @{username}.")
-        return
+    if target.isdigit():
+        user_id = int(target)
+        name_for_file = target
+    else:
+        try:
+            entity = await bot.get_entity(target)
+            user_id = entity.id
+            name_for_file = target
+        except Exception:
+            await event.edit(f"Не удалось найти пользователя {target}.")
+            return
 
     PHOTOS_DIR.mkdir(exist_ok=True)
-    file_name = f"{username}_{user_id}.jpg"
+    file_name = f"{name_for_file}_{user_id}.jpg"
     file_path = PHOTOS_DIR / file_name
 
     await bot.download_media(reply, file=str(file_path))
 
     target_photos[user_id] = str(file_path)
 
-    await event.edit(f"Фото сохранено и назначено для @{username}.")
+    await event.edit(f"фото сохранено и назначено для {target} (ID {user_id}).")
 
-
-@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.delphoto\s+@?([A-Za-z0-9_]{3,32})$'))
+@bot.on(events.NewMessage(outgoing=True, pattern=r'^\.delphoto\s+(\S+)$'))
 async def del_photo_handler(event):
     if event.sender_id != OWNER_ID:
         return
 
-    username = event.pattern_match.group(1).strip()
+    target = event.pattern_match.group(1).strip().lstrip('@')
 
-    try:
-        entity = await bot.get_entity(username)
-        user_id = entity.id
-    except Exception:
-        await event.edit(f"Не удалось найти пользователя @{username}.")
-        return
+    if target.isdigit():
+        user_id = int(target)
+    else:
+        try:
+            entity = await bot.get_entity(target)
+            user_id = entity.id
+        except Exception:
+            await event.edit(f"не удалось найти пользователя {target}.")
+            return
 
     photo_path = target_photos.pop(user_id, None)
 
@@ -1907,9 +1914,9 @@ async def del_photo_handler(event):
             os.remove(photo_path)
         except Exception:
             pass
-        await event.edit(f"Фото для @{username} удалено.")
+        await event.edit(f"фото для {target} удалено")
     else:
-        await event.edit(f"У @{username} не было назначенного фото.")
+        await event.edit(f"у {target} не назначенно фото")
 
 
 @bot.on(events.NewMessage(outgoing=True, pattern=r'^\.listphotos$'))
@@ -1918,7 +1925,7 @@ async def list_photos_handler(event):
         return
 
     if not target_photos:
-        await event.edit("Фото никому не назначены.")
+        await event.edit("фото никому не назначены")
         return
 
     lines = ["⛧ НАЗНАЧЕННЫЕ ФОТО ⛧", ""]
@@ -1972,14 +1979,14 @@ async def stop_auto_message(event):
         task.cancel()
 
         print(
-            f'Auto успешно остановлен: '
+            f'add успешно остановлен: '
             f'@{username}'
         )
 
     else:
 
         print(
-            f'Auto не найден: '
+            f'add не найден: '
             f'@{username} '
             f'в чате {chat_id}'
         )
@@ -2000,7 +2007,7 @@ async def typing_handler(event):
 
     task = typing_tasks.get(chat_id)
     if task and not task.done():
-        await event.edit("Уже включено в этом чате. Остановить: .prints stop")
+        await event.edit("уже включено в этом чате")
         return
 
     await event.delete()
@@ -2032,12 +2039,12 @@ async def typing_stop_handler(event):
     if task and not task.done():
         task.cancel()
         try:
-            await event.edit("Статус «печатает» остановлен.")
+            await event.edit("статус «печатает» остановлен.")
         except Exception:
             pass
     else:
         try:
-            await event.edit("Не было запущено.")
+            await event.edit("не было запущено.")
         except Exception:
             pass
 
@@ -2113,13 +2120,13 @@ async def show_menu(event):
         "⛧ .list — список таргетов\n"
         "⛧ .clearrp — удалить всех таргетов\n\n"
 
-        "Фото для таргетов\n"
+        "фото для таргетов\n"
         "⛧ .photo @username photo.jpg — назначить фото из файла\n"
         "⛧ .addphoto @username — назначить фото реплаем на картинку\n"
         "⛧ .delphoto @username — удалить фото у таргета\n"
         "⛧ .listphotos — список назначенных фото\n\n"
 
-        "Авто/add\n"
+        "автоматические ответы\n"
         "⛧ .avto текст — автоотправка в этот чат\n"
         "⛧ .avto текст 10 — автоотправка с лимитом сообщений\n"
         "⛧ .avto stop — остановить автоотправку\n"
@@ -2128,20 +2135,20 @@ async def show_menu(event):
         "⛧ .addlist — список активных .add\n"
         "⛧ .broadcast текст — разослать во все личные чаты\n\n"
 
-        "Тайпер\n"
+        "тайпер\n"
         "⛧ .typer — запустить тайпер из файла\n"
         "⛧ .typer stop — остановить тайпер\n\n"
 
-        "Фразы автоответчика\n"
+        "фразы автоответчика\n"
         "⛧ .addphrase текст — добавить фразу\n"
         "⛧ .delphrase номер — удалить фразу\n"
         "⛧ .listphrases — список фраз с номерами\n\n"
 
-        "Пикми режим\n"
+        "пикми режим\n"
         "⛧ .pickmeon — включить\n"
         "⛧ .pickmeoff — выключить\n\n"
 
-        "Управление сообщениями\n"
+        "управление сообщениями\n"
         "⛧ .del — удалить команду и последнее своё сообщение\n"
         "⛧ .clear 10 — удалить последние свои сообщения\n"
         "⛧ .setlimit 20 — изменить лимит .clear\n"
@@ -2150,7 +2157,7 @@ async def show_menu(event):
         "⛧ .status — текущие настройки управления\n"
         "⛧ .help — список команд управления\n\n"
 
-        "Система \n"
+        "система \n"
         "⛧ .sys — загрузка CPU, память, аптайм\n"
         "⛧ .restart — перезапустить юзербота\n"
         "⛧ .backup — бэкап файлов в Избранное\n"
@@ -2159,11 +2166,10 @@ async def show_menu(event):
         "⛧ .chatid — показать айди чата\n"
         "⛧ .menu — меню\n\n"
 
-        "Дополнительное\n"
+        "дополнительное\n"
         "⛧ .info — данные о пользователе (реплаем на сообщение)\n"
         "⛧ .prints — вечный статус \"печатает\" в чате\n"
-        "⛧ .prints stop — остановить\n"
-        "⛧             КРЕЙЗИ БОХ     ⛧\n\n"
+        "⛧ .prints stop — остановить\n\n"
 
         "⛧ <a href=\"https://t.me/sertypa\">owner</a> ⛧"
     )
