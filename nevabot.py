@@ -477,12 +477,12 @@ async def typer_handler(event):
 
     await event.delete()
 
-    async def run_typer():
-    try:
-        for word in words:
-            await bot.send_message(chat_id, word)
-            await asyncio.sleep(0.05)  # ~1200 слов в минуту — очень быстро
-        print("[TYPER] Завершено")
+        async def run_typer():
+        try:
+            for word in words:
+                await bot.send_message(chat_id, word)
+                await asyncio.sleep(0.05)  # ~1200 слов в минуту — очень быстро
+            print("[TYPER] Завершено")
 
         except asyncio.CancelledError:
             print("[TYPER] Остановлен")
@@ -496,7 +496,6 @@ async def typer_handler(event):
                 typer_tasks.pop(chat_id, None)
 
     typer_tasks[chat_id] = asyncio.create_task(run_typer())
-
 
 @bot.on(events.NewMessage(outgoing=True, pattern=r'^\.typer stop$'))
 async def typer_stop(event):
