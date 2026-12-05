@@ -477,7 +477,7 @@ async def typer_handler(event):
 
     await event.delete()
 
-        async def run_typer():
+    async def run_typer():
         try:
             for word in words:
                 await bot.send_message(chat_id, word)
